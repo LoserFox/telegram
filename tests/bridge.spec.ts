@@ -450,4 +450,48 @@ describe('TelegramBridge', () => {
     expect(withTimeout).toBeInstanceOf(TelegramBridge)
     expect(defaulted).toBeInstanceOf(TelegramBridge)
   })
+
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['a non-array object', { ok: true }],
+  ] as const)('logs and keeps polling when getUpdates resolves with %s', async (_label, malformed) => {
+    const h = createHarness()
+    h.bridge.start()
+    await waitFor(() => h.polls.length > 0 ? true : undefined, 'polling')
+    h.client.getUpdates.mockResolvedValueOnce(malformed as unknown as TelegramUpdate[])
+    await waitFor(() => h.ctx.logger.warn.mock.calls.some((call: unknown[]) => String(call[0]).includes('malformed getUpdates')) ? true : undefined, 'malformed response logged')
+    await waitFor(() => h.polls.length >= 2 ? true : undefined, 'polling resumed')
+    expect(h.agents.length).toBe(0)
+    expect(h.sent.length).toBe(0)
+  })
+
+  it('skips malformed updates inside a batch and keeps processing the rest', async () => {
+    const h = createHarness()
+    h.bridge.start()
+    await waitFor(() => h.polls.length > 0 ? true : undefined, 'polling')
+    h.client.getUpdates.mockResolvedValueOnce([
+      null as unknown as TelegramUpdate,
+      update({ text: 'hi' }),
+    ])
+    await waitFor(() => h.agents.length === 1 ? true : undefined, 'valid update processed')
+    expect(h.ctx.logger.warn.mock.calls.some((call: unknown[]) => String(call[0]).includes('skipped malformed update'))).toBe(true)
+  })
+
+  it('drops an in-flight batch that resolves after stop', async () => {
+    const h = createHarness()
+    let resolveUpdates: ((updates: TelegramUpdate[]) => void) | undefined
+    h.client.getUpdates.mockImplementationOnce((offset?: number) => {
+      h.polls.push(offset)
+      return new Promise<TelegramUpdate[]>(resolve => { resolveUpdates = resolve })
+    })
+    h.bridge.start()
+    await waitFor(() => h.polls.length > 0 ? true : undefined, 'poll in flight')
+    await h.bridge.stop()
+    resolveUpdates?.([update({ text: 'late' })])
+    await settle()
+    expect(h.agents.length).toBe(0)
+    expect(h.sent.length).toBe(0)
+    expect(h.client.getUpdates).toHaveBeenCalledTimes(1)
+  })
 })
