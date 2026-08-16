@@ -9,6 +9,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { AgentHandle } from '@deepseek-ai/dsh-agent'
+import type { AgentPresets } from '@deepseek-ai/dsh-agent-presets'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -199,6 +200,9 @@ export class TelegramBridge {
           sessionId,
           meta: { cwd: this.cwd },
           agentOptions: { provider: this.provider, model: this.model },
+          setup: async (agentCtx) => {
+            await this.ctx.agentPresets.mount(agentCtx)
+          },
         })
         chat.handle = handle
         chat.sessionId = String(sessionId)
@@ -223,6 +227,9 @@ export class TelegramBridge {
       sessionId,
       meta: { cwd: this.cwd },
       agentOptions: { provider: this.provider, model: this.model },
+      setup: async (agentCtx) => {
+        await this.ctx.agentPresets.mount(agentCtx)
+      },
     })
     const entry: ChatSession = { chatId, handle, sessionId: String(sessionId) }
     this.chats.set(key, entry)
