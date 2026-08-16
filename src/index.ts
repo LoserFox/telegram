@@ -21,7 +21,7 @@ export * from './format.js'
 export const name = 'telegram'
 // Only the agent factory is required; the surrounding composition supplies
 // the LLM adapter, sessions, and tools.
-export const inject = ['agents']
+export const inject = ['agents', 'agentPresets']
 
 /** Telegram bridge deployment config. */
 export interface TelegramConfig extends Omit<TelegramBridgeOptions, 'token'> {
